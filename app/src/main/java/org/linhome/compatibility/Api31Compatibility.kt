@@ -31,11 +31,16 @@ import org.linphone.core.tools.Log
 class Api31Compatibility {
     companion object {
 
-        fun startForegroundService(service: Service, notifId: Int, notif: Notification?) {
-            try {
+        fun startForegroundService(service: Service, notifId: Int, notif: Notification?): Boolean {
+            return try {
                 service.startForeground(notifId, notif)
+                true
             } catch (fssnae: ForegroundServiceStartNotAllowedException) {
                 Log.e("[Api31 Compatibility] Can't start service as foreground! $fssnae")
+                false
+            } catch (e: Exception) {
+                Log.e("[Api31 Compatibility] Can't start service as foreground! $e")
+                false
             }
         }
 

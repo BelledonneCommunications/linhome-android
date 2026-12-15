@@ -79,6 +79,7 @@ class CoreContext(
     var stopped = false
     val core: Core
     var closeAppUponCallFinish = false
+    var callSpeakerRequested = true
     private var phoneStateListener: PhoneStateInterface? = null
 
     val appVersion: String by lazy {
@@ -129,6 +130,9 @@ class CoreContext(
             message: String
         ) {
             Log.i("[Context] Call state changed [$state]")
+            if ((state == Call.State.IncomingReceived || state == Call.State.OutgoingInit) && core.callsNb <= 1) {
+                callSpeakerRequested = true
+            }
             if (state == Call.State.IncomingReceived) {
 
                 if (core.callsNb > 1) {

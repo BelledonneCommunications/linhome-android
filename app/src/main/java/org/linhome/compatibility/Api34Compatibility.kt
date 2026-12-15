@@ -58,7 +58,7 @@ class Api34Compatibility {
             notifId: Int,
             notif: Notification,
             isCallActive: Boolean
-        ) {
+        ): Boolean {
             val mask = if (isCallActive) {
                 Log.i(
                     "[Api34 Compatibility] Trying to start service as foreground using at least FOREGROUND_SERVICE_TYPE_PHONE_CALL"
@@ -85,18 +85,22 @@ class Api34Compatibility {
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL
             }
 
-            try {
+            return try {
                 service.startForeground(
                     notifId,
                     notif,
                     mask
                 )
+                true
             } catch (fssnae: ForegroundServiceStartNotAllowedException) {
                 Log.e("[Api34 Compatibility] Can't start service as foreground! $fssnae")
+                false
             } catch (se: SecurityException) {
                 Log.e("[Api34 Compatibility] Can't start service as foreground! $se")
+                false
             } catch (e: Exception) {
                 Log.e("[Api34 Compatibility] Can't start service as foreground! $e")
+                false
             }
         }
 
@@ -105,7 +109,7 @@ class Api34Compatibility {
             notifId: Int,
             notif: Notification,
             isCallActive: Boolean
-        ) {
+        ): Boolean {
             val mask = if (isCallActive) {
                 Log.i(
                     "[Api34 Compatibility] Trying to start service as foreground using at least FOREGROUND_SERVICE_TYPE_PHONE_CALL"
@@ -131,18 +135,22 @@ class Api34Compatibility {
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
             }
 
-            try {
+            return try {
                 service.startForeground(
                     notifId,
                     notif,
                     mask
                 )
+                true
             } catch (fssnae: ForegroundServiceStartNotAllowedException) {
                 Log.e("[Api34 Compatibility] Can't start service as foreground! $fssnae")
+                false
             } catch (se: SecurityException) {
                 Log.e("[Api34 Compatibility] Can't start service as foreground! $se")
+                false
             } catch (e: Exception) {
                 Log.e("[Api34 Compatibility] Can't start service as foreground! $e")
+                false
             }
         }
     }

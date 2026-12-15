@@ -82,8 +82,8 @@ class Compatibility {
             }
         }
 
-        fun startForegroundService(service: Service, notifId: Int, notif: Notification?) {
-            if (Version.sdkAboveOrEqual(Version.API31_ANDROID_12)) {
+        fun startForegroundService(service: Service, notifId: Int, notif: Notification?): Boolean {
+            return if (Version.sdkAboveOrEqual(Version.API31_ANDROID_12)) {
                 Api31Compatibility.startForegroundService(service, notifId, notif)
             } else {
                 Api23Compatibility.startForegroundService(service, notifId, notif)
@@ -225,8 +225,8 @@ class Compatibility {
             notifId: Int,
             notif: Notification,
             isCallActive: Boolean
-        ) {
-            if (Version.sdkAboveOrEqual(Version.API34_ANDROID_14_UPSIDE_DOWN_CAKE)) {
+        ): Boolean {
+            return if (Version.sdkAboveOrEqual(Version.API34_ANDROID_14_UPSIDE_DOWN_CAKE)) {
                 Api34Compatibility.startCallForegroundService(service, notifId, notif, isCallActive)
             } else {
                 startForegroundService(service, notifId, notif)
@@ -238,8 +238,8 @@ class Compatibility {
             notifId: Int,
             notif: Notification,
             isCallActive: Boolean
-        ) {
-            if (Version.sdkAboveOrEqual(Version.API34_ANDROID_14_UPSIDE_DOWN_CAKE)) {
+        ): Boolean {
+            return if (Version.sdkAboveOrEqual(Version.API34_ANDROID_14_UPSIDE_DOWN_CAKE)) {
                 Api34Compatibility.startKeepAliveForegroundService(
                     service,
                     notifId,

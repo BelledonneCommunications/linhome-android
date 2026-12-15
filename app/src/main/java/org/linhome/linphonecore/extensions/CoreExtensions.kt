@@ -24,6 +24,7 @@ import org.linhome.LinhomeApplication.Companion.coreContext
 import org.linhome.LinhomeApplication.Companion.corePreferences
 import org.linhome.store.HistoryEventStore
 import org.linphone.core.AudioDevice
+import org.linphone.core.Call
 import org.linphone.core.CallLog
 import org.linphone.core.Core
 import org.linphone.core.ProxyConfig
@@ -34,40 +35,39 @@ val Core.firstProxyConfig: ProxyConfig?
         return if (proxyConfigList.size > 0) proxyConfigList.get(0) else null
     }
 
-fun Core.forceEarpieceAudioRoute() {
-    for (audioDevice in coreContext.core.audioDevices) {
-        if (audioDevice.type == AudioDevice.Type.Earpiece) {
-            Log.i("[Call] Found earpiece audio device [${audioDevice.deviceName}], routing audio to it")
-            coreContext.core.outputAudioDevice = audioDevice
-            return
-        }
-    }
-    Log.e("[Call] Couldn't find earpiece audio device")
+fun Core.forceEarpieceAudioRoute(call: Call? = null): Boolean {
+    return routeOutputAudioTo(call, AudioDevice.Type.Earpiece)
 }
 
-fun Core.forceSpeakerAudioRoute() {
-    for (audioDevice in coreContext.core.audioDevices) {
-        if (audioDevice.type == AudioDevice.Type.Speaker) {
-            Log.i("[Call] Found speaker audio device [${audioDevice.deviceName}], routing audio to it")
-            coreContext.core.outputAudioDevice = audioDevice
-            return
-        }
-    }
-    Log.e("[Call] Couldn't find speaker audio device")
+fun Core.forceSpeakerAudioRoute(call: Call? = null): Boolean {
+    return routeOutputAudioTo(call, AudioDevice.Type.Speaker)
 }
 
-fun Core.forceBluetoothAudioRoute() {
-    for (audioDevice in coreContext.core.audioDevices) {
-        if ((audioDevice.type == AudioDevice.Type.Bluetooth) && audioDevice.hasCapability(
-                AudioDevice.Capabilities.CapabilityPlay
-            )
-        ) {
-            Log.i("[Call] Found bluetooth audio device [${audioDevice.deviceName}], routing audio to it")
-            coreContext.core.outputAudioDevice = audioDevice
-            return
-        }
+fun Core.forceBluetoothAudioRoute(call: Call? = null): Boolean {
+    return routeOutputAudioTo(call, AudioDevice.Type.Bluetooth)
+}
+
+private fun Core.routeOutputAudioTo(call: Call?, type: AudioDevice.Type): Boolean {
+    val targetCall = call?.takeIf { it.state != Call.State.End && it.state != Call.State.Released && it.state != Call.State.Error }
+        ?: currentCall
+        ?: calls.firstOrNull()
+    val preferredDriver = (targetCall?.outputAudioDevice ?: outputAudioDevice ?: defaultOutputAudioDevice)?.driverName
+    val candidates = extendedAudioDevices.filter {
+        it.type == type && it.hasCapability(AudioDevice.Capabilities.CapabilityPlay)
     }
-    Log.e("[Call] Couldn't find bluetooth audio device")
+    val audioDevice = candidates.firstOrNull { it.driverName == preferredDriver } ?: candidates.firstOrNull()
+    if (audioDevice == null) {
+        Log.e("[Call] Couldn't find output audio device of type [$type]")
+        return false
+    }
+    if (targetCall != null) {
+        Log.i("[Call] Routing call audio to [${audioDevice.type}] [${audioDevice.deviceName}] (${audioDevice.driverName})")
+        targetCall.outputAudioDevice = audioDevice
+    } else {
+        Log.i("[Call] No call, setting core output audio device to [${audioDevice.type}] [${audioDevice.deviceName}] (${audioDevice.driverName})")
+        outputAudioDevice = audioDevice
+    }
+    return true
 }
 
 

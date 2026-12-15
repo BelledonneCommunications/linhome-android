@@ -43,6 +43,8 @@ import org.linhome.utils.getImageDimension
 import org.linphone.core.AudioDevice
 import org.linphone.core.Call
 import org.linphone.core.CallListenerStub
+import org.linphone.core.Core
+import org.linphone.core.CoreListenerStub
 import org.linphone.core.Reason
 import org.linphone.core.tools.Log
 
@@ -67,7 +69,7 @@ class CallViewModel(val call: Call) : ViewModel() {
     val videoFullScreen: MutableLiveData<Boolean> = MutableLiveData(false)
 
     val speakerDisabled: MutableLiveData<Boolean> =
-        MutableLiveData(coreContext.core.outputAudioDevice?.type != AudioDevice.Type.Speaker)
+        MutableLiveData((call.outputAudioDevice ?: coreContext.core.outputAudioDevice)?.type != AudioDevice.Type.Speaker)
     val microphoneMuted: MutableLiveData<Boolean> = MutableLiveData(!coreContext.core.isMicEnabled)
 
     val videoSize = MutableLiveData<Size>()
@@ -118,10 +120,29 @@ class CallViewModel(val call: Call) : ViewModel() {
         }
     }
 
+    private val coreListener = object : CoreListenerStub() {
+        override fun onAudioDeviceChanged(core: Core, audioDevice: AudioDevice) {
+            refreshSpeakerState()
+        }
+
+        override fun onAudioDevicesListUpdated(core: Core) {
+            refreshSpeakerState()
+        }
+    }
+
+    private fun refreshSpeakerState() {
+        val type = (call.outputAudioDevice ?: coreContext.core.outputAudioDevice)?.type ?: return
+        val disabled = type != AudioDevice.Type.Speaker
+        if (speakerDisabled.value != disabled) {
+            speakerDisabled.value = disabled
+        }
+    }
+
     init {
         historyEvent = call.callLog.historyEvent()
         videoContent.value = historyEvent.hasVideo
         call.addListener(callListener)
+        coreContext.core.addListener(coreListener)
         fireActionsOnCallStateChanged(call.state)
         if (!videoContent.value!!) {
             call?.remoteParams?.isVideoEnabled?.also {
@@ -130,7 +151,8 @@ class CallViewModel(val call: Call) : ViewModel() {
             }
         }
         if (LinhomeApplication.instance.tablet()) {
-            coreContext.core.forceSpeakerAudioRoute()
+            coreContext.callSpeakerRequested = true
+            coreContext.core.forceSpeakerAudioRoute(call)
         }
         coreContext.core.config.getString("detected_video_dimensions",call.remoteAddress.asStringUriOnly(),null)?.split(",")?.also {
             videoSize.value = Size(it.first().toInt(),it.last().toInt())
@@ -146,8 +168,10 @@ class CallViewModel(val call: Call) : ViewModel() {
                     if (!call.isRecording) {
                         call.startRecording()
                     }
-                    coreContext.core.forceSpeakerAudioRoute()
-                    speakerDisabled.value = false
+                    if (coreContext.callSpeakerRequested) {
+                        coreContext.core.forceSpeakerAudioRoute(call)
+                    }
+                    refreshSpeakerState()
                 }
         }
     }
@@ -187,6 +211,7 @@ class CallViewModel(val call: Call) : ViewModel() {
 
     override fun onCleared() {
         call.removeListener(callListener)
+        coreContext.core.removeListener(coreListener)
         super.onCleared()
     }
 
@@ -199,14 +224,17 @@ class CallViewModel(val call: Call) : ViewModel() {
 
 
     fun toggleSpeaker() {
-        val audioDevice = coreContext.core.outputAudioDevice
-        if (audioDevice?.type == AudioDevice.Type.Speaker) {
-            coreContext.core.forceEarpieceAudioRoute()
-            speakerDisabled.value = true
+        val currentType = (call.outputAudioDevice ?: coreContext.core.outputAudioDevice)?.type
+        if (currentType == AudioDevice.Type.Speaker) {
+            if (coreContext.core.forceEarpieceAudioRoute(call)) {
+                coreContext.callSpeakerRequested = false
+            }
         } else {
-            coreContext.core.forceSpeakerAudioRoute()
-            speakerDisabled.value = false
+            if (coreContext.core.forceSpeakerAudioRoute(call)) {
+                coreContext.callSpeakerRequested = true
+            }
         }
+        refreshSpeakerState()
     }
 
 

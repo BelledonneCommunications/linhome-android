@@ -282,6 +282,7 @@ class NotificationsManager(private val context: Context) {
             Log.e(
                 "[Notifications Manager] Failed to create service notification, aborting foreground service!"
             )
+            onForegroundServiceStartFailed(coreService)
             return
         }
 
@@ -301,12 +302,15 @@ class NotificationsManager(private val context: Context) {
             false
         }
 
-        Compatibility.startKeepAliveForegroundService(
-            coreService,
-            currentForegroundServiceNotificationId,
-            notification,
-            isActiveCall
-        )
+        if (!Compatibility.startKeepAliveForegroundService(
+                coreService,
+                currentForegroundServiceNotificationId,
+                notification,
+                isActiveCall
+            )
+        ) {
+            onForegroundServiceStartFailed(coreService)
+        }
     }
 
     fun startForegroundToKeepAppAlive(
@@ -320,6 +324,7 @@ class NotificationsManager(private val context: Context) {
             Log.e(
                 "[Notifications Manager] Failed to create service notification, aborting foreground service!"
             )
+            onForegroundServiceStartFailed(coreService)
             return
         }
 
@@ -328,12 +333,15 @@ class NotificationsManager(private val context: Context) {
             "[Notifications Manager] Starting service as foreground [$currentForegroundServiceNotificationId]"
         )
 
-        Compatibility.startKeepAliveForegroundService(
-            coreService,
-            currentForegroundServiceNotificationId,
-            notification,
-            false
-        )
+        if (!Compatibility.startKeepAliveForegroundService(
+                coreService,
+                currentForegroundServiceNotificationId,
+                notification,
+                false
+            )
+        ) {
+            onForegroundServiceStartFailed(coreService)
+        }
     }
 
     private fun startForeground(
@@ -349,12 +357,15 @@ class NotificationsManager(private val context: Context) {
             try {
                 currentForegroundServiceNotificationId = notificationId
 
-                Compatibility.startCallForegroundService(
-                    coreService,
-                    currentForegroundServiceNotificationId,
-                    callNotification,
-                    isCallActive
-                )
+                if (!Compatibility.startCallForegroundService(
+                        coreService,
+                        currentForegroundServiceNotificationId,
+                        callNotification,
+                        isCallActive
+                    )
+                ) {
+                    currentForegroundServiceNotificationId = 0
+                }
             } catch (e: Exception) {
                 Log.e("[Notifications Manager] Foreground service wasn't allowed! $e")
                 currentForegroundServiceNotificationId = 0
@@ -363,6 +374,22 @@ class NotificationsManager(private val context: Context) {
             Log.w(
                 "[Notifications Manager] Can't start foreground service using notification id [$notificationId] (current foreground service notification id is [$currentForegroundServiceNotificationId]) and service [$coreService]"
             )
+        }
+    }
+
+    private fun onForegroundServiceStartFailed(coreService: CoreService) {
+        Log.e("[Notifications Manager] Service couldn't be started as foreground")
+        currentForegroundServiceNotificationId = 0
+
+        if (LinhomeApplication.contextExists() && !coreContext.stopped && coreContext.core.callsNb > 0) {
+            Log.w("[Notifications Manager] There is at least one call, keeping service alive anyway")
+            return
+        }
+
+        try {
+            coreService.stopSelf()
+        } catch (e: Exception) {
+            Log.e("[Notifications Manager] Failed to stop service: $e")
         }
     }
 

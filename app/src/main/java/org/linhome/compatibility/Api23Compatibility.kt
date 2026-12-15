@@ -31,6 +31,7 @@ import android.os.Build
 import android.os.Vibrator
 import android.provider.Settings
 import android.view.WindowManager
+import org.linphone.core.tools.Log
 
 @TargetApi(23)
 class Api23Compatibility {
@@ -40,8 +41,14 @@ class Api23Compatibility {
             context.startService(intent)
         }
 
-        fun startForegroundService(service: Service, notifId: Int, notif: Notification?) {
-            service.startForeground(notifId, notif)
+        fun startForegroundService(service: Service, notifId: Int, notif: Notification?): Boolean {
+            return try {
+                service.startForeground(notifId, notif)
+                true
+            } catch (e: Exception) {
+                Log.e("[Api23 Compatibility] Can't start service as foreground! $e")
+                false
+            }
         }
 
         fun getDeviceName(context: Context): String {

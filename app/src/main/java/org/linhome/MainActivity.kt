@@ -164,9 +164,16 @@ class MainActivity : GenericActivity() {
             LinhomeApplication.coreContext.core.currentCall?.extendedAccept()
         }
 
+        val tabbarBaseHeight = resources.getDimensionPixelSize(R.dimen.tabbar_height)
         ViewCompat.setOnApplyWindowInsetsListener(binding.appbar.contentmain.tabbar) { view, insets ->
             val navBarInsets = insets.getInsets(WindowInsetsCompat.Type.navigationBars())
             view.setPadding(view.paddingLeft, view.paddingTop, view.paddingRight, navBarInsets.bottom)
+            val targetHeight = tabbarBaseHeight + navBarInsets.bottom
+            val lp = view.layoutParams
+            if (lp.height != targetHeight) {
+                lp.height = targetHeight
+                view.layoutParams = lp
+            }
             insets
         }
 

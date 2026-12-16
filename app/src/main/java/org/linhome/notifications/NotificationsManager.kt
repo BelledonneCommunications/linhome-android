@@ -39,7 +39,9 @@ import com.bumptech.glide.Glide
 import com.bumptech.glide.request.target.AppWidgetTarget
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.GlobalScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.linhome.LinhomeApplication
 import org.linhome.LinhomeApplication.Companion.coreContext
@@ -65,7 +67,6 @@ import org.linphone.core.Core
 import org.linphone.core.CoreListenerStub
 import org.linphone.core.tools.Log
 import java.util.*
-import kotlin.concurrent.fixedRateTimer
 
 
 private class Notifiable(val notificationId: Int) {
@@ -121,8 +122,12 @@ class NotificationsManager(private val context: Context) {
                 Call.State.IncomingEarlyMedia, Call.State.IncomingReceived -> displayIncomingCallNotification(
                     call
                 )
-                Call.State.End, Call.State.Error -> dismissCallNotification(call)
+                Call.State.End, Call.State.Error -> {
+                    stopSnapShots(call)
+                    dismissCallNotification(call)
+                }
                 Call.State.Released -> {
+                    stopSnapShots(call)
                     if (call.callLog?.status == Call.Status.Missed) {
                         displayMissedCallNotification(call)
                     } else if (call.callLog?.status == Call.Status.DeclinedElsewhere) {
@@ -138,20 +143,22 @@ class NotificationsManager(private val context: Context) {
 
 
     var fileLenght = 0L
-    var incomingCallSnapshotTimer: Timer? = null
+    private val incomingCallsSnapshotJobs: IdentityHashMap<Call, Job?> = IdentityHashMap()
     private lateinit var notificationBuilder: NotificationCompat.Builder
     private var callListener = object : CallListenerStub() {
         override fun onStateChanged(call: Call, cstate: Call.State?, message: String) {
-            if (cstate != Call.State.IncomingEarlyMedia || cstate != Call.State.IncomingReceived)
-                incomingCallSnapshotTimer?.cancel()
+            if (cstate != Call.State.IncomingEarlyMedia && cstate != Call.State.IncomingReceived)
+                stopSnapShots(call)
         }
 
         @RequiresPermission("android.permission.POST_NOTIFICATIONS")
         override fun onNextVideoFrameDecoded(call: Call) {
-            if (call != null) {
+            if (call != null && incomingCallsSnapshotJobs.containsKey(call)) {
                 call.takeVideoSnapshot(call.callLog.historyEvent().mediaThumbnail.absolutePath)
                 GlobalScope.launch(context = Dispatchers.Main) {
                     delay(1000)
+                    if (!incomingCallsSnapshotJobs.containsKey(call))
+                        return@launch
                     call.callLog.historyEvent().mediaThumbnail.also {
                         if (it.existsAndIsNotEmpty() && it.length() != fileLenght && !LinhomeApplication.someActivityRunning) {
                             fileLenght = it.length()
@@ -201,6 +208,7 @@ class NotificationsManager(private val context: Context) {
             notificationManager.cancel(notifiable.notificationId)
         }
 
+        stopAllSnapShots()
         stopForegroundNotification()
         coreContext.core.removeListener(coreListener)
     }
@@ -618,8 +626,13 @@ class NotificationsManager(private val context: Context) {
 
         val fakeTextureView = TextureView(LinhomeApplication.instance.applicationContext)
         coreContext.core.nativeVideoWindowId = fakeTextureView
-        call.addListener(callListener)
+        if (!incomingCallsSnapshotJobs.containsKey(call)) {
+            call.addListener(callListener)
+            incomingCallsSnapshotJobs[call] = null
+        }
         GlobalScope.launch(context = Dispatchers.Main) {
+            if (!incomingCallsSnapshotJobs.containsKey(call))
+                return@launch
             call.extendedAcceptEarlyMedia()
             scheduleSnapShots(call)
         }
@@ -627,14 +640,34 @@ class NotificationsManager(private val context: Context) {
     }
 
 
-    fun scheduleSnapShots(call: Call) {
-        incomingCallSnapshotTimer = fixedRateTimer("timer", false, 1000, 1000) {
-            GlobalScope.launch(context = Dispatchers.Main) {
-                if (call.state == Call.State.IncomingEarlyMedia) {
-                    call.requestNotifyNextVideoFrameDecoded()
+    private fun scheduleSnapShots(call: Call) {
+        if (!incomingCallsSnapshotJobs.containsKey(call))
+            return
+        incomingCallsSnapshotJobs[call]?.cancel()
+        incomingCallsSnapshotJobs[call] = GlobalScope.launch(context = Dispatchers.Main) {
+            while (isActive) {
+                delay(1000)
+                if (!incomingCallsSnapshotJobs.containsKey(call))
+                    break
+                when (call.state) {
+                    Call.State.IncomingEarlyMedia -> call.requestNotifyNextVideoFrameDecoded()
+                    Call.State.IncomingReceived -> {}
+                    else -> break
                 }
             }
         }
+    }
+
+    private fun stopSnapShots(call: Call) {
+        if (!incomingCallsSnapshotJobs.containsKey(call))
+            return
+        incomingCallsSnapshotJobs.remove(call)?.cancel()
+        call.removeListener(callListener)
+    }
+
+    private fun stopAllSnapShots() {
+        incomingCallsSnapshotJobs.values.forEach { it?.cancel() }
+        incomingCallsSnapshotJobs.clear()
     }
 
     @RequiresPermission("android.permission.POST_NOTIFICATIONS")

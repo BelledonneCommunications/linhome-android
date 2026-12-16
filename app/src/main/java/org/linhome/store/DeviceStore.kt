@@ -53,7 +53,20 @@ object DeviceStore {
 
     var storageMigrated = false
 
-    var serverFriendList: FriendList? = null
+    private var listenedCore: Core? = null
+
+    private var listenedServerFriendList: FriendList? = null
+
+    val serverFriendList: FriendList?
+        get() {
+            val url = corePreferences.vcardListUrl
+            if (url.isNullOrEmpty())
+                return null
+            val friendList = LinhomeApplication.coreContext.core.getFriendListByName(url)
+            if (friendList != null)
+                attachServerFriendListListener(friendList)
+            return friendList
+        }
 
     var mutableDevices: MutableLiveData<ArrayList<Device>>? = null
     var syncFailed: MutableLiveData<Boolean>? = null
@@ -101,9 +114,8 @@ object DeviceStore {
         }
         override fun onFriendListCreated(core: Core, friendList: FriendList) {
             Log.i("[DeviceStore] friend list created. ${friendList.displayName}")
-            if (corePreferences.vcardListUrl.equals(friendList.displayName) && serverFriendList == null) {
-                serverFriendList = friendList
-                friendList.addListener(serverFriendListListener)
+            if (corePreferences.vcardListUrl.equals(friendList.displayName)) {
+                attachServerFriendListListener(friendList)
             }
             if (core.globalState == GlobalState.On) {
                 Log.i("[DeviceStore] friend list created. ${friendList.displayName}")
@@ -112,9 +124,8 @@ object DeviceStore {
         }
         override fun onFriendListRemoved(core: Core, friendList: FriendList) {
             Log.i("[DeviceStore] friend list removed. ${friendList.displayName}")
-            if (corePreferences.vcardListUrl.equals(friendList.displayName)) {
-                serverFriendList = null
-                friendList.removeListener(serverFriendListListener)
+            if (friendList === listenedServerFriendList || corePreferences.vcardListUrl.equals(friendList.displayName)) {
+                detachServerFriendListListener()
                 readDevicesFromFriends()
             }
         }
@@ -159,7 +170,42 @@ object DeviceStore {
     }
 
     init {
-        LinhomeApplication.coreContext.core.addListener(coreListener)
+        attachToCore()
+    }
+
+    @Synchronized
+    fun attachToCore() {
+        val core = LinhomeApplication.coreContext.core
+        if (listenedCore === core)
+            return
+        detachServerFriendListListener()
+        listenedCore?.removeListener(coreListener)
+        core.addListener(coreListener)
+        listenedCore = core
+    }
+
+    @Synchronized
+    private fun attachServerFriendListListener(friendList: FriendList) {
+        if (listenedServerFriendList === friendList)
+            return
+        detachServerFriendListListener()
+        friendList.addListener(serverFriendListListener)
+        listenedServerFriendList = friendList
+    }
+
+    @Synchronized
+    private fun detachServerFriendListListener() {
+        listenedServerFriendList?.removeListener(serverFriendListListener)
+        listenedServerFriendList = null
+    }
+
+    fun synchronizeServerFriendList(): Boolean {
+        val core = LinhomeApplication.coreContext.core
+        if (core.globalState != GlobalState.On)
+            return false
+        val friendList = serverFriendList ?: return false
+        friendList.synchronizeFriendsFromServer()
+        return true
     }
 
     fun readDevicesFromFriends() {

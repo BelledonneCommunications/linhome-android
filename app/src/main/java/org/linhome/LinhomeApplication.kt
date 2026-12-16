@@ -73,7 +73,7 @@ class LinhomeApplication : Application() {
                 coreContext.destroyPhoneStateListener()
             }
             coreContext = CoreContext(context, config, service, useAutoStartDescription)
-            DeviceStore // will add listener to core
+            DeviceStore.attachToCore()
             coreContext.start(startService = startService)
 
             // work around https://bugs.linphone.org/view.php?id=7714 - for demo purpose

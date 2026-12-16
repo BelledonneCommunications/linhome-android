@@ -268,6 +268,8 @@ class CoreContext(
 
         notificationsManager.destroy()
 
+        destroyPhoneStateListener()
+
         core.stop()
         core.removeListener(listener)
         stopped = true
@@ -479,7 +481,12 @@ class CoreContext(
         return sharedPlayer
     }
 
+    @Synchronized
     fun initPhoneStateListener() {
+        if (phoneStateListener != null) {
+            Log.i("[Context] Phone state listener already registered")
+            return
+        }
         Log.i("[Context] Registering notification_phone state listener")
         if (Compatibility.hasPermission(context,READ_PHONE_STATE)) {
             try {
@@ -490,9 +497,22 @@ class CoreContext(
             } catch (exception: SecurityException) {
                 val hasReadPhoneStatePermission = Compatibility.hasPermission(context,READ_PHONE_STATE)
                 Log.e("[Context] Failed to create phone state listener: $exception, READ_PHONE_STATE permission status is $hasReadPhoneStatePermission")
+            } catch (exception: Exception) {
+                Log.e("[Context] Failed to create phone state listener: $exception")
             }
         } else {
             Log.w("[Context] Can't create phone state listener, READ_PHONE_STATE permission isn't granted")
+        }
+    }
+
+    @Synchronized
+    fun destroyPhoneStateListener() {
+        val listener = phoneStateListener ?: return
+        phoneStateListener = null
+        try {
+            listener.destroy()
+        } catch (exception: Exception) {
+            Log.e("[Context] Failed to destroy phone state listener: $exception")
         }
     }
 }

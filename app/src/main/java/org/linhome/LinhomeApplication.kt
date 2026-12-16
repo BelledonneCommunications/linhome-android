@@ -69,6 +69,9 @@ class LinhomeApplication : Application() {
             corePreferences.config = config
             Factory.instance().setDebugMode(corePreferences.debugLogs, Texts.appName)
             Log.i("[Application] Core context created")
+            if (::coreContext.isInitialized) {
+                coreContext.destroyPhoneStateListener()
+            }
             coreContext = CoreContext(context, config, service, useAutoStartDescription)
             DeviceStore // will add listener to core
             coreContext.start(startService = startService)

@@ -137,7 +137,10 @@ class MainActivity : GenericActivity() {
                     binding.appbar.toolbarTitle.text = null
                 }
                 else -> {
-                    enterRootFragment()
+                    when (navController.currentDestination?.id) {
+                        null, R.id.navigation_devices, R.id.navigation_history -> enterRootFragment()
+                        else -> enterNonRootFragment()
+                    }
                     binding.appbar.toolbarTitle.text =
                         titleForNavigationFragment(navController.currentDestination?.id)
                 }

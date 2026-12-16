@@ -62,7 +62,7 @@ class AssistantRootFragment : GenericFragment() {
                 "assistant_using_will_disconnect_message",
                 { _: DialogInterface, _: Int ->
                     LinhomeAccount.disconnect(deletePushAccount = componentResource == R.id.navigation_assistant_remote_root)
-                    mainactivity.navController.navigate(componentResource)
+                    mainactivityOrNull?.navController?.navigate(componentResource)
                 })
         } else
             mainactivity.navController.navigate(componentResource)

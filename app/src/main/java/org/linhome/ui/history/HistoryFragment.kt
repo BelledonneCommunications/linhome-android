@@ -97,6 +97,8 @@ class HistoryFragment : GenericFragment() {
                 "delete_history_confirm_message",
                 { _: DialogInterface, _: Int ->
                     historyViewModel.deleteSelection()
+                    if (activity == null || view == null)
+                        return@confirm
                     (binding.loglist.adapter as HistoryEventsAdapter).callLogs =
                         historyViewModel.history.value!!
                     binding.loglist.adapter?.notifyDataSetChanged()

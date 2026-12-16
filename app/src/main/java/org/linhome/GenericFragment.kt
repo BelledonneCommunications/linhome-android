@@ -24,11 +24,15 @@ import android.app.Activity
 import android.view.inputmethod.InputMethodManager
 import androidx.fragment.app.Fragment
 import org.linhome.ui.toolbar.ToobarButtonClickedListener
+import org.linhome.utils.DialogUtil
 
 abstract class GenericFragment : Fragment(),
     ToobarButtonClickedListener {
 
     val mainactivity get() = activity as MainActivity
+
+    val mainactivityOrNull: MainActivity?
+        get() = (activity as? MainActivity) ?: (DialogUtil.context as? MainActivity)
 
     override fun onResume() {
         super.onResume()
@@ -45,7 +49,7 @@ abstract class GenericFragment : Fragment(),
     override fun onToolbarRightButtonClicked() {}
 
     fun hideKeyboard() {
-        mainactivity.currentFocus?.also {
+        activity?.currentFocus?.also {
             val imm =
                 it.context.getSystemService(Activity.INPUT_METHOD_SERVICE) as InputMethodManager
             imm.hideSoftInputFromWindow(it.windowToken, 0)
@@ -53,11 +57,11 @@ abstract class GenericFragment : Fragment(),
     }
 
     fun showProgress() {
-        mainactivity.toolbarViewModel.activityInprogress.value = true
+        mainactivityOrNull?.toolbarViewModel?.activityInprogress?.value = true
     }
 
     fun hideProgress() {
-        mainactivity.toolbarViewModel.activityInprogress.value = false
+        mainactivityOrNull?.toolbarViewModel?.activityInprogress?.value = false
     }
 
 

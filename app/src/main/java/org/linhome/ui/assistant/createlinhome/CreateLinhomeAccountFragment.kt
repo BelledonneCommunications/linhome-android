@@ -53,6 +53,80 @@ class CreateLinhomeAccountFragment :
         binding.model = model
         binding.validators = ValidatorFactory.Companion
 
+        model.requestOtp.observe(viewLifecycleOwner, Observer { pending ->
+            if (pending == true) {
+                requestOtp(
+                    confirmFunction = { otp ->
+                        model.validateOtp(otp)
+                    },
+                    onDismissed = {
+                        model.requestOtp.value = false
+                    }
+                )
+            }
+        })
+
+        model.otpError.observe(viewLifecycleOwner, Observer { error ->
+            if (error != true)
+                return@Observer
+            DialogUtil.confirm(
+                "otp_error_try_again_title",
+                "otp_error_try_again_message",
+                { _: DialogInterface, _: Int ->
+                    model.otpError.value = false
+                    model.requestOtp.value = true
+                },
+                confirmTextKey = "otp_try_again_button",
+                cancelTextKey = "otp_do_not_try_again",
+                cancelFunction = { _: DialogInterface, _: Int ->
+                    model.otpError.value = false
+                    hideProgress()
+                    DialogUtil.info("otp_cancelled")
+                    mainactivityOrNull?.navController?.popBackStack(R.id.navigation_devices, false)
+                })
+        })
+
+        model.creationResult.observe(viewLifecycleOwner, Observer { status ->
+            if (status == null)
+                return@Observer
+            model.creationResult.value = null
+            hideProgress()
+            binding.create.isEnabled = true
+            when (status) {
+                AccountCreator.Status.AccountExist -> binding.username.setError(
+                    Texts.get(
+                        "linhome_account_username_already_exists"
+                    )
+                )
+                AccountCreator.Status.AccountCreated -> {
+                    mainactivityOrNull?.navController?.popBackStack(R.id.navigation_devices, false)
+                    DialogUtil.info("linhome_account_created", model.username.first.value ?: "")
+                }
+                AccountCreator.Status.RequestTooManyRequests -> {
+                    binding.username.setError(
+                        Texts.get(
+                            "account_creator_token_requests_failed_too_many"
+                        )
+                    )
+                }
+                AccountCreator.Status.UnexpectedError -> {
+                    binding.username.setError(
+                        Texts.get(
+                            "account_creator_token_requests_failed_generic"
+                        )
+                    )
+                }
+                else -> {
+                    binding.username.setError(
+                        Texts.get(
+                            "linhome_account_creation_failed",
+                            "$status"
+                        )
+                    )
+                }
+            }
+        })
+
         binding.create.setOnClickListener {
             binding.username.validate()
             binding.email.validate()
@@ -66,68 +140,6 @@ class CreateLinhomeAccountFragment :
                 hideKeyboard()
                 showProgress()
                 binding.create.isEnabled = false
-
-                model.requestOtp.observe(viewLifecycleOwner, Observer {
-                    requestOtp(
-                        confirmFunction = { otp ->
-                            model.validateOtp(otp)
-                        }
-                    )
-                })
-
-                model.otpError.observe(viewLifecycleOwner, Observer {
-                    DialogUtil.confirm(
-                        "otp_error_try_again_title",
-                        "otp_error_try_again_message",
-                        { _: DialogInterface, _: Int ->
-                            model.requestOtp.postValue(true)
-                        },
-                        confirmTextKey = "otp_try_again_button",
-                        cancelTextKey = "otp_do_not_try_again",
-                        cancelFunction = { _: DialogInterface, _: Int ->
-                            hideProgress()
-                            DialogUtil.info("otp_cancelled")
-                            mainactivity.navController.popBackStack(R.id.navigation_devices, false)
-                        })
-                })
-
-                model.creationResult.observe(viewLifecycleOwner, Observer { status ->
-                    hideProgress()
-                    binding.create.isEnabled = true
-                    when (status) {
-                        AccountCreator.Status.AccountExist -> binding.username.setError(
-                            Texts.get(
-                                "linhome_account_username_already_exists"
-                            )
-                        )
-                        AccountCreator.Status.AccountCreated -> {
-                            mainactivity.navController.popBackStack(R.id.navigation_devices, false)
-                            DialogUtil.info("linhome_account_created", model.username.first.value!!)
-                        }
-                        AccountCreator.Status.RequestTooManyRequests -> {
-                            binding.username.setError(
-                                Texts.get(
-                                    "account_creator_token_requests_failed_too_many"
-                                )
-                            )
-                        }
-                        AccountCreator.Status.UnexpectedError -> {
-                            binding.username.setError(
-                                Texts.get(
-                                    "account_creator_token_requests_failed_generic"
-                                )
-                            )
-                        }
-                        else -> {
-                            binding.username.setError(
-                                Texts.get(
-                                    "linhome_account_creation_failed",
-                                    "$status"
-                                )
-                            )
-                        }
-                    }
-                })
                 model.create()
             }
         }
@@ -135,10 +147,21 @@ class CreateLinhomeAccountFragment :
         return binding.root
     }
 
+    private var otpDialog: androidx.appcompat.app.AlertDialog? = null
+
+    override fun onDestroyView() {
+        otpDialog?.dismiss()
+        otpDialog = null
+        super.onDestroyView()
+    }
+
     fun requestOtp(
         confirmFunction: (String) -> Unit,
+        onDismissed: () -> Unit,
     ) {
-        DialogUtil.Companion.context?.also { ctx ->
+        if (otpDialog?.isShowing == true)
+            return
+        activity?.also { ctx ->
             val input = android.widget.EditText(ctx).apply {
                 inputType = android.text.InputType.TYPE_CLASS_NUMBER
                 hint = Texts.get("otp_dialog_hint")
@@ -169,8 +192,10 @@ class CreateLinhomeAccountFragment :
                 .setMessage(Texts.get("otp_dialog_message"))
                 .setView(container)
                 .setPositiveButton(Texts.get("otp_validate")) { _, _ ->
+                    otpDialog = null
                     val otp = input.text.toString().trim()
                     if (otp.length == 4) {
+                        onDismissed()
                         confirmFunction(otp)
                     } else {
                         Toast.makeText(
@@ -178,17 +203,20 @@ class CreateLinhomeAccountFragment :
                             Texts.get("otp_invalid_length"),
                             Toast.LENGTH_SHORT
                         ).show()
-                        requestOtp(confirmFunction)
+                        if (isAdded && view != null)
+                            requestOtp(confirmFunction, onDismissed)
                     }
                 }
                 .setNegativeButton(Texts.get("cancel"), { _: DialogInterface, _: Int ->
+                    otpDialog = null
+                    onDismissed()
                     DialogUtil.info("otp_cancelled")
                     hideProgress()
-                    mainactivity.navController.popBackStack(R.id.navigation_devices, false)
+                    mainactivityOrNull?.navController?.popBackStack(R.id.navigation_devices, false)
                 })
 
             dialog.setCancelable(false)
-            dialog.show()
+            otpDialog = dialog.show()
 
             input.requestFocus()
             val imm = ctx.getSystemService(android.content.Context.INPUT_METHOD_SERVICE)

@@ -80,13 +80,12 @@ class MainActivity : GenericActivity() {
         applyCommonTheme()
 
 
+        toolbarViewModel = ViewModelProvider(this).get(ToolbarViewModel::class.java)
+        tabbarViewModel = ViewModelProvider(this).get(TabbarViewModel::class.java)
+
         binding = DataBindingUtil.setContentView(this, R.layout.activity_main)
         binding.lifecycleOwner = this
-
-        toolbarViewModel = ViewModelProvider(this).get(ToolbarViewModel::class.java)
         binding.toolbarviewmodel = toolbarViewModel
-
-        tabbarViewModel = ViewModelProvider(this).get(TabbarViewModel::class.java)
         binding.tabbarviewmodel = tabbarViewModel
 
         setSupportActionBar(binding.appbar.toolbar)

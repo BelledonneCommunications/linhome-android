@@ -41,8 +41,8 @@ class SideMenuFragment : Fragment() {
 
     private lateinit var sideMenuViewModel: SideMenuViewModel
 
-    private fun getMainActivity(): MainActivity {
-        return activity as MainActivity
+    private fun getMainActivity(): MainActivity? {
+        return activity as? MainActivity
     }
 
     override fun onCreateView(
@@ -59,7 +59,7 @@ class SideMenuFragment : Fragment() {
         binding.list.layoutManager =
             LinearLayoutManager(activity, RecyclerView.VERTICAL, false)
         binding.list.adapter =
-            SideMenuAdapter(sideMenuViewModel.sideMenuOptions, getMainActivity().navController)
+            SideMenuAdapter(sideMenuViewModel.sideMenuOptions) { getMainActivity()?.navControllerOrNull() }
 
         binding.disconnect.label.text = Texts.get(sideMenuViewModel.sideMenuDisconnectOption.textKey)
         Theme.setIcon(sideMenuViewModel.sideMenuDisconnectOption.iconFile, binding.disconnect.icon)
@@ -77,8 +77,8 @@ class SideMenuFragment : Fragment() {
                 "disconnect_confirm_message",
                 { _: DialogInterface, _: Int ->
                     LinhomeAccount.disconnect()
-                    getMainActivity().navControllerSideMenu.navigateUp()
-                    getMainActivity().navController.navigate(R.id.navigation_assistant_root)
+                    getMainActivity()?.navControllerSideMenuOrNull()?.navigateUp()
+                    getMainActivity()?.navControllerOrNull()?.navigate(R.id.navigation_assistant_root)
                 })
         }
 

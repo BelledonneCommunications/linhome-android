@@ -32,10 +32,14 @@ import org.linhome.customisation.Theme
 import org.linhome.databinding.ItemSidemenuBinding
 
 class MenuOption(val textKey: String, val iconFile: String, val targetFragmentId: Int)
-class SideMenuAdapter(private val options: ArrayList<MenuOption>, navController: NavController) :
+class SideMenuAdapter(
+    private val options: ArrayList<MenuOption>,
+    private val navControllerProvider: () -> NavController?
+) :
     RecyclerView.Adapter<SideMenuAdapter.ViewHolder>() {
 
-    val navigationController = navController
+    val navigationController: NavController?
+        get() = navControllerProvider()
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
         val binding = DataBindingUtil.inflate(
@@ -65,7 +69,7 @@ class SideMenuAdapter(private val options: ArrayList<MenuOption>, navController:
             optionLabelTV.text = Texts.get(option.textKey)
             Theme.setIcon(option.iconFile, optionIconIV)
             itemView.setOnClickListener {
-                optionsAdapter.navigationController.navigate(option.targetFragmentId)
+                optionsAdapter.navigationController?.navigate(option.targetFragmentId)
             }
         }
     }

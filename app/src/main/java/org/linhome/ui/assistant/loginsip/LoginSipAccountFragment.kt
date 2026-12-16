@@ -102,7 +102,7 @@ class LoginSipAccountFragment : CreatorAssistantFragment() {
                         LinhomeAccount.disconnect()
                     },
                     cancelFunction = {_: DialogInterface, _: Int ->
-                        mainactivityOrNull?.navController?.popBackStack(R.id.navigation_devices, false)
+                        mainactivityOrNull?.navControllerOrNull()?.popBackStack(R.id.navigation_devices, false)
                     },
                     cancelTextKey = "no",
                     confirmTextKey = "yes")

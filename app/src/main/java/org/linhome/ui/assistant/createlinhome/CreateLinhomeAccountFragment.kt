@@ -82,7 +82,7 @@ class CreateLinhomeAccountFragment :
                     model.otpError.value = false
                     hideProgress()
                     DialogUtil.info("otp_cancelled")
-                    mainactivityOrNull?.navController?.popBackStack(R.id.navigation_devices, false)
+                    mainactivityOrNull?.navControllerOrNull()?.popBackStack(R.id.navigation_devices, false)
                 })
         })
 
@@ -99,7 +99,7 @@ class CreateLinhomeAccountFragment :
                     )
                 )
                 AccountCreator.Status.AccountCreated -> {
-                    mainactivityOrNull?.navController?.popBackStack(R.id.navigation_devices, false)
+                    mainactivityOrNull?.navControllerOrNull()?.popBackStack(R.id.navigation_devices, false)
                     DialogUtil.info("linhome_account_created", model.username.first.value ?: "")
                 }
                 AccountCreator.Status.RequestTooManyRequests -> {
@@ -212,7 +212,7 @@ class CreateLinhomeAccountFragment :
                     onDismissed()
                     DialogUtil.info("otp_cancelled")
                     hideProgress()
-                    mainactivityOrNull?.navController?.popBackStack(R.id.navigation_devices, false)
+                    mainactivityOrNull?.navControllerOrNull()?.popBackStack(R.id.navigation_devices, false)
                 })
 
             dialog.setCancelable(false)

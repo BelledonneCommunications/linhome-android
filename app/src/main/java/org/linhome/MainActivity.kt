@@ -62,6 +62,12 @@ class MainActivity : GenericActivity() {
 
     lateinit var navController: NavController
     lateinit var navControllerSideMenu: NavController
+
+    fun navControllerOrNull(): NavController? =
+        if (::navController.isInitialized) navController else null
+
+    fun navControllerSideMenuOrNull(): NavController? =
+        if (::navControllerSideMenu.isInitialized) navControllerSideMenu else null
     lateinit var toolbarViewModel: ToolbarViewModel
     lateinit var tabbarViewModel: TabbarViewModel
 

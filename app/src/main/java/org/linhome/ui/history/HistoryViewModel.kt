@@ -82,8 +82,11 @@ class HistoryViewModel : ViewModel() {
 
     fun markEventsAsRead() {
         history.value?.forEach {
-            it.historyEvent().viewedByUser = true
-            it.historyEvent().persist()
+            val event = it.historyEvent()
+            if (!event.viewedByUser) {
+                event.viewedByUser = true
+                event.persist()
+            }
         }
     }
 }

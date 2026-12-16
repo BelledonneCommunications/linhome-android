@@ -20,70 +20,126 @@
 
 package org.linhome.store
 
+import android.os.Handler
+import android.os.Looper
 import org.linhome.entities.HistoryEvent
 import org.linhome.store.StorageManager.historyEventsXml
 import org.linphone.core.Config
 import org.linphone.core.Factory
+import org.linphone.core.tools.Log
+import java.io.File
+import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.atomic.AtomicBoolean
 
 
 object HistoryEventStore {
 
-    private var historyEventsConfig: Config
+    private val lock = Any()
 
-    var historyEvents: HashMap<String, HistoryEvent> // CallId / History event
+    private val historyEventsConfig: Config
+
+    private val historyEvents: HashMap<String, HistoryEvent>
+
+    private val writeExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "HistoryEventStoreWriter").apply { isDaemon = true }
+    }
+
+    private val syncPending = AtomicBoolean(false)
+
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     init {
-        if (!StorageManager.historyEventsXml.exists())
-            StorageManager.historyEventsXml.createNewFile()
+        if (!historyEventsXml.exists())
+            historyEventsXml.createNewFile()
         historyEventsConfig = Factory.instance().createConfig(null)
-        historyEventsConfig.loadFromXmlFile(StorageManager.historyEventsXml.absolutePath)
+        historyEventsConfig.loadFromXmlFile(historyEventsXml.absolutePath)
         historyEvents = readFromXml()
     }
 
-    fun readFromXml(): HashMap<String, HistoryEvent> {
+    private fun readFromXml(): HashMap<String, HistoryEvent> {
         val result = HashMap<String, HistoryEvent>()
         historyEventsConfig.sectionsNamesList.forEach {
-            result.put(
-                historyEventsConfig.getString(it, "call_id", null)!!, HistoryEvent(
-                    it,
-                    historyEventsConfig.getString(it, "call_id", null),
-                    historyEventsConfig.getBool(it, "viewed_by_user", false),
-                    historyEventsConfig.getString(it, "media_file_name", null)!!,
-                    historyEventsConfig.getString(it, "media_thumbnail_file_name", null)!!,
-                    historyEventsConfig.getBool(it, "has_video", false)
-                )
+            val callId = historyEventsConfig.getString(it, "call_id", null)
+            val mediaFileName = historyEventsConfig.getString(it, "media_file_name", null)
+            val mediaThumbnailFileName =
+                historyEventsConfig.getString(it, "media_thumbnail_file_name", null)
+            if (callId == null || mediaFileName == null || mediaThumbnailFileName == null) {
+                Log.w("[HistoryEventStore] Skipping incomplete history event section $it")
+                return@forEach
+            }
+            result[callId] = HistoryEvent(
+                it,
+                callId,
+                historyEventsConfig.getBool(it, "viewed_by_user", false),
+                mediaFileName,
+                mediaThumbnailFileName,
+                historyEventsConfig.getBool(it, "has_video", false)
             )
         }
         return result
     }
 
-    fun sync() {
-        historyEventsConfig.sectionsNamesList.forEach {
-            historyEventsConfig.cleanSection(it)
+    private fun scheduleSync() {
+        if (!syncPending.compareAndSet(false, true))
+            return
+        mainHandler.post {
+            syncPending.set(false)
+            dumpAndWrite()
         }
-        historyEvents.forEach { entry ->
-            historyEventsConfig.setBool(entry.value.id, "viewed_by_user", entry.value.viewedByUser)
-            historyEventsConfig.setString(
-                entry.value.id,
-                "media_file_name",
-                entry.value.mediaFileName
-            )
-            historyEventsConfig.setString(
-                entry.value.id,
-                "media_thumbnail_file_name",
-                entry.value.mediaThumbnailFileName
-            )
-            historyEventsConfig.setString(entry.value.id, "call_id", entry.value.callId)
-            historyEventsConfig.setBool(entry.value.id, "has_video", entry.value.hasVideo)
+    }
+
+    private fun dumpAndWrite() {
+        val xml = try {
+            synchronized(lock) {
+                historyEventsConfig.sectionsNamesList.forEach {
+                    historyEventsConfig.cleanSection(it)
+                }
+                historyEvents.values.forEach { event ->
+                    historyEventsConfig.setBool(event.id, "viewed_by_user", event.viewedByUser)
+                    historyEventsConfig.setString(event.id, "media_file_name", event.mediaFileName)
+                    historyEventsConfig.setString(
+                        event.id,
+                        "media_thumbnail_file_name",
+                        event.mediaThumbnailFileName
+                    )
+                    historyEventsConfig.setString(event.id, "call_id", event.callId)
+                    historyEventsConfig.setBool(event.id, "has_video", event.hasVideo)
+                }
+                historyEventsConfig.dumpAsXml()
+            }
+        } catch (exception: Exception) {
+            Log.e("[HistoryEventStore] Failed to dump history events: $exception")
+            return
         }
-        historyEventsXml.writeText(historyEventsConfig.dumpAsXml())
+        try {
+            writeExecutor.execute {
+                writeToDisk(xml)
+            }
+        } catch (exception: RejectedExecutionException) {
+            Log.e("[HistoryEventStore] Unable to schedule history events write: $exception")
+        }
+    }
+
+    private fun writeToDisk(xml: String) {
+        try {
+            val tmp = File(historyEventsXml.parentFile, "${historyEventsXml.name}.tmp")
+            tmp.writeText(xml)
+            if (!tmp.renameTo(historyEventsXml)) {
+                historyEventsXml.writeText(xml)
+                tmp.delete()
+            }
+        } catch (exception: Exception) {
+            Log.e("[HistoryEventStore] Failed to write history events: $exception")
+        }
     }
 
     fun persistHistoryEvent(entry: HistoryEvent) {
-        entry.callId?.let {
-            historyEvents.put(it, entry)
-            sync()
+        val callId = entry.callId ?: return
+        synchronized(lock) {
+            historyEvents[callId] = entry
         }
+        scheduleSync()
     }
 
     fun removeHistoryEvent(entry: HistoryEvent) {
@@ -95,8 +151,10 @@ object HistoryEventStore {
             if (it.exists())
                 it.delete()
         }
-        historyEvents.remove(entry.callId)
-        sync()
+        synchronized(lock) {
+            historyEvents.remove(entry.callId)
+        }
+        scheduleSync()
     }
 
     fun removeHistoryEventByCallId(callId: String) {
@@ -106,14 +164,24 @@ object HistoryEventStore {
     }
 
     fun findHistoryEventByCallId(callId: String): HistoryEvent? {
-        return historyEvents.get(callId)
+        return synchronized(lock) {
+            historyEvents[callId]
+        }
     }
 
     fun markAsRead(historyEventId: String) {
-        historyEvents.filter { it.value.id ==  historyEventId }.forEach { event ->
-            event.value.viewedByUser = true
-            persistHistoryEvent(event.value)
+        val changed = synchronized(lock) {
+            var updated = false
+            historyEvents.values.filter { it.id == historyEventId }.forEach { event ->
+                if (!event.viewedByUser) {
+                    event.viewedByUser = true
+                    updated = true
+                }
+            }
+            updated
         }
+        if (changed)
+            scheduleSync()
     }
 
 }

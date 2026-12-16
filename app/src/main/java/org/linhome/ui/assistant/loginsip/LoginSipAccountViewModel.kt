@@ -90,7 +90,12 @@ class LoginSipAccountViewModel :
         LinhomeApplication.coreContext.core.accountList.first()?.also { account ->
             Log.i("[Account] created Account with domain ${account.params.domain}")
             account.params.clone().also { newParams ->
-                newParams.expires = expiration.toInt()
+                val expires = expiration.trim().toIntOrNull()?.takeIf { it > 0 }
+                if (expires != null) {
+                    newParams.expires = expires
+                } else {
+                    Log.w("[Account] Ignoring invalid expiration value $expiration")
+                }
                 newParams.transport = accountCreator.transport
                 if (!TextUtils.isEmpty(proxy)) {
                     val cleanProxy = if (proxy?.startsWith("sip") == true) proxy.replace("sip:","")

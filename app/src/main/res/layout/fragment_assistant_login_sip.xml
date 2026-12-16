@@ -149,7 +149,7 @@
                 title='@{"register_expiration"}'
                 liveString="@{model.expiration.first}"
                 liveValidity="@{model.expiration.second}"
-                validator="@{validators.numberNonEmptyOrValidValidator}"
+                validator="@{validators.registerExpirationValidator}"
                 android:inputType="@{InputType.TYPE_CLASS_NUMBER|InputType.TYPE_TEXT_VARIATION_NORMAL}"
                 android:visibility='@{model.moreOptionsOpened ? View.VISIBLE : View.GONE }'
                 />

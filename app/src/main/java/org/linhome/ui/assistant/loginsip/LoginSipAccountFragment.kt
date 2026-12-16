@@ -66,6 +66,9 @@ class LoginSipAccountFragment : CreatorAssistantFragment() {
             updateField(model.setPassword(model.pass1), binding.password)
             updateField(model.setDomain(model.domain), binding.domain)
             model.setTransport(TransportType.values()[model.transport.value!!])
+            if (model.expiration.second.value != true) {
+                model.moreOptionsOpened.value = true
+            }
             if (model.valid()) {
                 binding.loginsip.isEnabled = false
                 hideKeyboard()

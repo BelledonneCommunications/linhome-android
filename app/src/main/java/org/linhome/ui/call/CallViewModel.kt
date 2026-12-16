@@ -155,7 +155,10 @@ class CallViewModel(val call: Call) : ViewModel() {
             coreContext.core.forceSpeakerAudioRoute(call)
         }
         coreContext.core.config.getString("detected_video_dimensions",call.remoteAddress.asStringUriOnly(),null)?.split(",")?.also {
-            videoSize.value = Size(it.first().toInt(),it.last().toInt())
+            val width = it.first().trim().toIntOrNull()
+            val height = it.last().trim().toIntOrNull()
+            if (it.size == 2 && width != null && height != null && width > 0 && height > 0)
+                videoSize.value = Size(width, height)
         }
     }
 

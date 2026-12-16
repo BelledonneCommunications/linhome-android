@@ -28,6 +28,8 @@ class ValidatorFactory {
             RegExpFormatValidator("^[a-zA-Z0-9.]*$", "invalid_host_name")
         val numberEmptyOrValidValidator = RegExpFormatValidator("^[0-9]*$", "invalid_number")
         val numberNonEmptyOrValidValidator = RegExpFormatValidator("^[0-9]+$", "invalid_number")
+        val registerExpirationValidator =
+            NumberRangeValidator(1, Int.MAX_VALUE.toLong(), "invalid_number")
         val sipUri =
             NonEmptyWithRegExpFormatValidator("^(sip|sips):(.+)@(.+)\$", "invalid_sip_uri")
         val optionalSipUri =
